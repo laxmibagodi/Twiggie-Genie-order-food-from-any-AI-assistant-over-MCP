@@ -35,19 +35,42 @@ So Twiggy Genie is built on one idea: **let the AI understand you, and let code 
 
 ## One order, start to finish
 
-1. **You just say it** — *"Kuch teekha under ₹300, no peanuts."* Type or speak, in English, Hindi or Hinglish.
-   - *Landing*: The starting point: one prompt bar, voice or text.
-2. **It remembers what must never happen** — Your diet, allergens, address and budget are saved once, under your own login.
-   - *Login*: Sign up or log in, so every cart and order is yours alone.
-   - *Profile*: Diet, allergens and budget, set once and enforced on every order.
-3. **The agent goes to work** — It searches, reads menus and builds your cart through typed tools you can watch. *"Make it two"* works. If your request could mean two things, it asks. Unsafe dishes are refused, whatever the model suggests.
-   - *Chat and cart*: Tool calls, safe dish picks and the live cart, side by side.
-4. **Nothing happens without your yes** — A preview creates a confirmation id tied to you, this exact cart and this total. It lasts five minutes and works once. Change the cart and it dies. Above ₹2,000, you're asked again.
-   - *Confirmation*: The final check: items, total and your explicit yes.
-5. **Then you watch it arrive** — Placed, accepted, preparing, out for delivery, delivered.
-   - *Tracking*: The order's progress from placed to delivered.
-6. **Or skip our app entirely** — Copy your token into Claude, Cursor or MCP Inspector and order from there. Same tools, same rules.
-   - *History and MCP*: Past orders, plus the token to order from any MCP client.
+### 1. You just say it
+*"Kuch teekha under ₹300, no peanuts."* Type or speak, in English, Hindi or Hinglish.
+*Landing*: The starting point: one prompt bar, voice or text.
+
+![1. You just say it](docs/journey/step1-say-it.jpg)
+
+### 2. It remembers what must never happen
+Your diet, allergens, address and budget are saved once, under your own login.
+*Login*: Sign up or log in, so every cart and order is yours alone.
+*Profile*: Diet, allergens and budget, set once and enforced on every order.
+
+![2. It remembers what must never happen](docs/journey/step2-profile.jpg)
+
+### 3. The agent goes to work
+It searches, reads menus and builds your cart through typed tools you can watch. *"Make it two"* works. If your request could mean two things, it asks. Unsafe dishes are refused, whatever the model suggests.
+*Chat and cart*: Tool calls, safe dish picks and the live cart, side by side.
+
+![3. The agent goes to work](docs/journey/step3-agent.jpg)
+
+### 4. Nothing happens without your yes
+A preview creates a confirmation id tied to you, this exact cart and this total. It lasts five minutes and works once. Change the cart and it dies. Above ₹2,000, you're asked again.
+*Confirmation*: The final check: items, total and your explicit yes.
+
+![4. Nothing happens without your yes](docs/journey/step4-confirm.jpg)
+
+### 5. Then you watch it arrive
+Placed, accepted, preparing, out for delivery, delivered.
+*Tracking*: The order's progress from placed to delivered.
+
+![5. Then you watch it arrive](docs/journey/step5-track.jpg)
+
+### 6. Or skip our app entirely
+Copy your token into Claude, Cursor or MCP Inspector and order from there. Same tools, same rules.
+*History and MCP*: Past orders, plus the token to order from any MCP client.
+
+![6. Or skip our app entirely](docs/journey/step6-mcp.jpg)
 
 ---
 
