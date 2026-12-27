@@ -219,7 +219,7 @@ def search_restaurants(
     max_eta_minutes: Optional[int] = None,
     veg_only: Optional[bool] = None,
     only_open: bool = True,
-    limit: int = 10,
+    limit: int = 5,
 ) -> list[RestaurantSummaryOut]:
     target_city = normalize_city(city) if city and city.strip().lower() != "all" else user.city
     rq = db.query(Restaurant).filter(Restaurant.city.ilike(target_city))
@@ -281,12 +281,12 @@ def search_restaurants(
                 price_band=r.price_band,
                 distance_km=dist_km,
                 estimated_eta_minutes=est_eta,
-                matching_dishes=matching_dishes[:6],
+                matching_dishes=matching_dishes[:4],
             )
         )
 
     results.sort(key=lambda x: (-x.rating, x.estimated_eta_minutes or 999))
-    return results[: max(1, min(limit, 30))]
+    return results[: max(1, min(limit, 5))]
 
 
 def get_menu(db: Session, user: User, restaurant_id: str, apply_profile_filters: bool = True) -> MenuOut:

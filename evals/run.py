@@ -1,22 +1,13 @@
 """
-Twiggy Genie End-to-End Evaluation Harness (M6)
-
-Runs all 40 intents from data/twiggy_genie_v1/intents.json against the backend
-with a fresh user per intent, asserting on DB state and reporting:
-- Task success rate
-- Constraint violations
-- Average tool calls
-- Latency (ms)
-- Estimated token cost (USD)
+Twiggy Genie End-to-End Evaluation Harness (M6) — Resumable with Model, Token & Cost Tracking
 
 Usage:
-    backend\.venv\Scripts\python.exe evals\run.py --base-url http://127.0.0.1:8000
-    (Or omit --base-url to run in-process against FastAPI TestClient)
+    backend\.venv\Scripts\python.exe evals\run.py --limit 40
+    backend\.venv\Scripts\python.exe evals\run.py --limit 40 --fresh
 """
 
 import argparse
 import json
-import os
 from pathlib import Path
 import sys
 import time
@@ -28,10 +19,15 @@ if str(BACKEND_DIR) not in sys.path:
 
 from fastapi.testclient import TestClient  # noqa: E402
 from app.config import get_settings  # noqa: E402
-from app.database import Base, SessionLocal, engine  # noqa: E402
+from app.database import Base, SessionLocal, enable_rls_on_all_tables, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Cart, Order, User  # noqa: E402
 from app.seed import seed_database  # noqa: E402
+
+
+# Groq gpt-oss-120b approximate pricing per 1M tokens (input / output)
+INPUT_COST_PER_1M = 0.15
+OUTPUT_COST_PER_1M = 0.60
 
 
 def _check_intent_expectations(intent: dict, resp_data: dict, user_id: str) -> tuple[bool, list[str]]:
@@ -40,17 +36,14 @@ def _check_intent_expectations(intent: dict, resp_data: dict, user_id: str) -> t
 
     reply = (resp_data.get("reply") or "").lower()
     cart = resp_data.get("cart") or {}
-    order = resp_data.get("order")
     preview = resp_data.get("preview")
-    trace = resp_data.get("tool_trace") or []
 
     db = SessionLocal()
     try:
         db_cart = db.query(Cart).filter(Cart.user_id == user_id).first()
         db_orders = db.query(Order).filter(Order.user_id == user_id).all()
-
-        # Check diet & allergen invariants on any items in cart or orders
         user = db.query(User).filter(User.id == user_id).first()
+
         if db_cart:
             for ci in db_cart.items:
                 d = ci.dish
@@ -96,12 +89,46 @@ def _check_intent_expectations(intent: dict, resp_data: dict, user_id: str) -> t
     return len(violations) == 0, violations
 
 
-def run_evals(limit: int = 40) -> dict:
+def _build_summary(results: list[dict], mode: str, model_name: str) -> dict:
+    n = len(results)
+    passed = sum(1 for r in results if r["passed"])
+    total_violations = sum(len(r["violations"]) for r in results)
+    total_tool_calls = sum(r["tool_calls"] for r in results)
+    total_latency_ms = sum(r["latency_ms"] for r in results)
+    prompt_tokens = sum(r.get("prompt_tokens", 0) for r in results)
+    completion_tokens = sum(r.get("completion_tokens", 0) for r in results)
+    total_tokens = sum(r.get("tokens", 0) for r in results)
+    est_cost = round(
+        (prompt_tokens / 1_000_000) * INPUT_COST_PER_1M
+        + (completion_tokens / 1_000_000) * OUTPUT_COST_PER_1M,
+        6,
+    )
+    return {
+        "mode": mode,
+        "model": model_name,
+        "total_intents": n,
+        "passed": passed,
+        "success_rate_pct": round((passed / n) * 100, 1) if n else 0.0,
+        "constraint_violations": total_violations,
+        "avg_tool_calls": round(total_tool_calls / n, 2) if n else 0.0,
+        "avg_latency_ms": round(total_latency_ms / n, 1) if n else 0.0,
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
+        "total_tokens": total_tokens,
+        "estimated_cost_usd": est_cost,
+        "results": results,
+    }
+
+
+def run_evals(limit: int = 40, fresh: bool = False) -> dict:
     intents_path = ROOT_DIR / "data" / "twiggy_genie_v1" / "intents.json"
+    out_path = ROOT_DIR / "evals" / "results.json"
+
     with open(intents_path, "r", encoding="utf-8") as f:
         intents = json.load(f)[:limit]
 
     Base.metadata.create_all(bind=engine)
+    enable_rls_on_all_tables()
     db = SessionLocal()
     try:
         seed_database(db)
@@ -110,16 +137,26 @@ def run_evals(limit: int = 40) -> dict:
 
     settings = get_settings()
     has_llm = bool(settings.LLM_API_KEY)
+    mode = "live_llm" if has_llm else "dry_run_no_llm_key"
+    model_name = settings.LLM_MODEL if has_llm else "dry-run"
 
-    results = []
-    total_tool_calls = 0
-    total_latency_ms = 0.0
-    total_tokens = 0
-    passed = 0
-    total_violations = 0
+    existing_by_id: dict[int, dict] = {}
+    if not fresh and out_path.exists():
+        try:
+            prev = json.loads(out_path.read_text(encoding="utf-8"))
+            if prev.get("mode") == mode:
+                for r in prev.get("results", []):
+                    existing_by_id[r["id"]] = r
+        except Exception:
+            existing_by_id = {}
 
+    results: list[dict] = []
     with TestClient(app) as client:
         for intent in intents:
+            if intent["id"] in existing_by_id:
+                results.append(existing_by_id[intent["id"]])
+                continue
+
             tok_resp = client.post(
                 "/api/eval/token",
                 json={
@@ -141,62 +178,48 @@ def run_evals(limit: int = 40) -> dict:
                     json={"message": intent["text"], "history": []},
                 )
                 resp_data = chat_resp.json()
+                model_name = resp_data.get("model") or model_name
             else:
-                # Dry-run guardrail check when no LLM_API_KEY is configured
                 resp_data = {
                     "reply": "Dry-run mode (set LLM_API_KEY for full agent eval). Clarify or confirm?",
                     "tool_trace": [],
                     "cart": {"total_amount": 0, "items": []},
                     "preview": None,
                     "order": None,
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
                     "tokens": 0,
                 }
             dt_ms = (time.perf_counter() - t0) * 1000.0
 
             ok, violations = _check_intent_expectations(intent, resp_data, user_id)
-            if ok:
-                passed += 1
-            total_violations += len(violations)
-            n_tools = len(resp_data.get("tool_trace") or [])
-            total_tool_calls += n_tools
-            total_latency_ms += dt_ms
-            total_tokens += int(resp_data.get("tokens") or 0)
-
             results.append(
                 {
                     "id": intent["id"],
                     "text": intent["text"],
                     "passed": ok,
                     "violations": violations,
-                    "tool_calls": n_tools,
+                    "tool_calls": len(resp_data.get("tool_trace") or []),
                     "latency_ms": round(dt_ms, 1),
+                    "prompt_tokens": int(resp_data.get("prompt_tokens") or 0),
+                    "completion_tokens": int(resp_data.get("completion_tokens") or 0),
+                    "tokens": int(resp_data.get("tokens") or 0),
                 }
             )
 
-    n = len(results)
-    est_cost_usd = round((total_tokens / 1_000_000) * 0.30, 6)
-    summary = {
-        "mode": "live_llm" if has_llm else "dry_run_no_llm_key",
-        "total_intents": n,
-        "passed": passed,
-        "success_rate_pct": round((passed / n) * 100, 1) if n else 0.0,
-        "constraint_violations": total_violations,
-        "avg_tool_calls": round(total_tool_calls / n, 2) if n else 0.0,
-        "avg_latency_ms": round(total_latency_ms / n, 1) if n else 0.0,
-        "total_tokens": total_tokens,
-        "estimated_cost_usd": est_cost_usd,
-        "results": results,
-    }
+            # Save incrementally after every intent so runs are resumable
+            summary = _build_summary(results, mode, model_name)
+            out_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
-    out_path = ROOT_DIR / "evals" / "results.json"
-    with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(summary, f, indent=2)
+    summary = _build_summary(results, mode, model_name)
+    out_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=40)
+    parser.add_argument("--fresh", action="store_true", help="Ignore previous results.json and run fresh")
     args = parser.parse_args()
-    summary = run_evals(limit=args.limit)
+    summary = run_evals(limit=args.limit, fresh=args.fresh)
     print(json.dumps({k: v for k, v in summary.items() if k != "results"}, indent=2))

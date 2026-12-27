@@ -67,6 +67,21 @@ export interface Order {
   created_at: string;
 }
 
+export interface DishCardItem {
+  id: string;
+  restaurant_id: string;
+  restaurant_name?: string;
+  name: string;
+  veg_type: string;
+  jain_friendly: boolean;
+  spice_level: number;
+  allergens: string[];
+  price: number;
+  prep_minutes: number;
+  rating: number;
+  eta_minutes: number | null;
+}
+
 export interface ToolTraceItem {
   tool: string;
   args: Record<string, unknown>;
@@ -109,6 +124,8 @@ export async function streamChat(
     onDone: (result: {
       reply: string;
       tool_trace: ToolTraceItem[];
+      dish_cards?: DishCardItem[];
+      allergen_blocked?: { code?: string; message?: string } | null;
       cart: Cart;
       preview: OrderPreview | null;
       order: Order | null;

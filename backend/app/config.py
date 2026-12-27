@@ -2,12 +2,13 @@ from functools import lru_cache
 from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-ROOT_DIR = Path(__file__).resolve().parents[2]
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+ROOT_DIR = BACKEND_DIR.parent
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=str(ROOT_DIR / ".env"),
+        env_file=[str(ROOT_DIR / ".env"), str(BACKEND_DIR / ".env")],
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -17,12 +18,14 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 10080
 
-    LLM_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    # Groq OpenAI-compatible endpoint
+    LLM_BASE_URL: str = "https://api.groq.com/openai/v1"
     LLM_API_KEY: str = ""
-    LLM_MODEL: str = "gemini-2.5-flash"
+    LLM_MODEL: str = "openai/gpt-oss-120b"
 
     ALLOWED_HOSTS: str = "*"
-    CORS_ORIGINS: str = "*"
+    CORS_ORIGINS: str = "http://localhost:3000"
+    MCP_SERVER_URL: str = "http://localhost:8000/mcp"
 
     DATA_DIR: Path = ROOT_DIR / "data" / "twiggy_genie_v1"
 

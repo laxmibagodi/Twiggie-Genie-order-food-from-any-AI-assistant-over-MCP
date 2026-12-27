@@ -69,7 +69,7 @@ def search_restaurants(
     max_eta_minutes: Optional[int] = None,
     veg_only: Optional[bool] = None,
     only_open: bool = True,
-    limit: int = 8,
+    limit: int = 5,
 ) -> SearchRestaurantsOutput:
     db = SessionLocal()
     try:

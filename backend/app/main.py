@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
-from .database import Base, SessionLocal, engine
+from .database import Base, SessionLocal, enable_rls_on_all_tables, engine
 from .mcp_server import create_mcp_asgi_app, mcp
 from .routes import router
 from .seed import seed_database
@@ -15,6 +15,7 @@ mcp_asgi_app = create_mcp_asgi_app()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    enable_rls_on_all_tables()
     db = SessionLocal()
     try:
         seed_database(db)

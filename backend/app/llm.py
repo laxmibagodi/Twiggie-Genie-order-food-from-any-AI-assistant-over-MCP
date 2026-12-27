@@ -14,12 +14,12 @@ async def chat_completion(
     messages: list[dict[str, Any]],
     tools: Optional[list[dict[str, Any]]] = None,
     temperature: float = 0.2,
-    max_retries: int = 3,
+    max_retries: int = 4,
 ) -> dict[str, Any]:
-    """Single OpenAI-compatible LLM adapter with 429 retry."""
+    """Single Groq OpenAI-compatible LLM adapter with Retry-After + exponential backoff on 429."""
     settings = get_settings()
     if not settings.LLM_API_KEY:
-        raise LLMError("LLM_API_KEY is not configured.")
+        raise LLMError("LLM_API_KEY is not configured in backend/.env.")
 
     base_url = settings.LLM_BASE_URL.rstrip("/")
     url = f"{base_url}/chat/completions"
@@ -43,11 +43,18 @@ async def chat_completion(
         for attempt in range(max_retries + 1):
             resp = await client.post(url, json=payload, headers=headers)
             if resp.status_code == 429 and attempt < max_retries:
-                await asyncio.sleep(delay)
+                retry_after = resp.headers.get("retry-after") or resp.headers.get("Retry-After")
+                wait_s = delay
+                if retry_after:
+                    try:
+                        wait_s = max(float(retry_after), 0.5)
+                    except ValueError:
+                        wait_s = delay
+                await asyncio.sleep(min(wait_s, 30.0))
                 delay *= 2
                 continue
             if resp.status_code >= 400:
-                raise LLMError(f"LLM API error {resp.status_code}: {resp.text[:400]}")
+                raise LLMError(f"Groq API error {resp.status_code}: {resp.text[:400]}")
             return resp.json()
 
-    raise LLMError("LLM API exhausted retries after 429 rate limiting.")
+    raise LLMError("Groq API exhausted retries after 429 rate limiting.")
