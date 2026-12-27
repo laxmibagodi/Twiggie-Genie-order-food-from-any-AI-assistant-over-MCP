@@ -4,28 +4,37 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 import { TopBar } from "@/components/TopBar";
-import { apiFetch, FeaturedDish, fetchFeaturedDishes, UserProfile } from "@/lib/api";
+import {
+  apiFetch,
+  DatasetMeta,
+  FeaturedDish,
+  fetchDatasetMeta,
+  fetchFeaturedDishes,
+  UserProfile,
+} from "@/lib/api";
+import { getDishPhoto } from "@/lib/photos";
 
-const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
-const DIETS = [
-  { value: "veg", label: "Veg", desc: "Pure vegetarian", dot: "bg-[#22C55E]" },
-  { value: "jain", label: "Jain", desc: "No onion, no garlic", dot: "bg-[#22C55E]" },
-  { value: "eggetarian", label: "Eggetarian", desc: "Veg + eggs", dot: "bg-amber-400" },
-  { value: "nonveg", label: "Non-veg", desc: "All meats & seafood", dot: "bg-[#EF4444]" },
-];
-const ALLERGENS = [
-  { key: "peanut", label: "Peanuts (Moongphali)" },
-  { key: "tree_nut", label: "Tree Nuts (Kaju)" },
-  { key: "dairy", label: "Dairy (Doodh)" },
-  { key: "gluten", label: "Gluten (Gehun)" },
-  { key: "soy", label: "Soy" },
-  { key: "egg", label: "Egg (Anda)" },
-  { key: "shellfish", label: "Shellfish (Jhinga)" },
-];
+const DIET_META: Record<string, { label: string; desc: string; dot: string }> = {
+  veg: { label: "Veg", desc: "Pure vegetarian", dot: "bg-[#22C55E]" },
+  jain: { label: "Jain", desc: "No onion, no garlic", dot: "bg-[#22C55E]" },
+  eggetarian: { label: "Eggetarian", desc: "Veg + eggs", dot: "bg-amber-400" },
+  nonveg: { label: "Non-veg", desc: "All meats & seafood", dot: "bg-[#EF4444]" },
+};
+
+const ALLERGEN_LABELS: Record<string, string> = {
+  peanut: "Peanuts (Moongphali)",
+  tree_nut: "Tree Nuts (Kaju)",
+  dairy: "Dairy (Doodh)",
+  gluten: "Gluten (Gehun)",
+  soy: "Soy",
+  egg: "Egg (Anda)",
+  shellfish: "Shellfish (Jhinga)",
+};
 
 export default function ProfilePage() {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [meta, setMeta] = useState<DatasetMeta | null>(null);
   const [featured, setFeatured] = useState<FeaturedDish[]>([]);
   const [address, setAddress] = useState("42 Indiranagar 100ft Road, Bengaluru");
   const [city, setCity] = useState("Bengaluru");
@@ -36,6 +45,7 @@ export default function ProfilePage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    fetchDatasetMeta().then(setMeta).catch(() => {});
     const tok = localStorage.getItem("twiggy_token");
     if (!tok) {
       router.push("/auth");
@@ -127,7 +137,7 @@ export default function ProfilePage() {
                 onChange={(e) => setCity(e.target.value)}
                 className="rounded-xl border border-[#1B3325] bg-[#050A07] px-3.5 py-2.5 text-sm text-[#F5F7F5] focus:border-[#22C55E] focus:outline-none"
               >
-                {CITIES.map((c) => (
+                {(meta?.cities || ["Bengaluru"]).map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
@@ -139,13 +149,14 @@ export default function ProfilePage() {
           <div className="flex flex-col gap-2.5">
             <span className="text-xs text-[#F5F7F5]">Dietary preference</span>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {DIETS.map((d) => {
-                const active = diet === d.value;
+              {(meta?.diets || ["veg", "jain", "eggetarian", "nonveg"]).map((val) => {
+                const d = DIET_META[val] || { label: val, desc: val, dot: "bg-[#22C55E]" };
+                const active = diet === val;
                 return (
                   <button
                     type="button"
-                    key={d.value}
-                    onClick={() => setDiet(d.value)}
+                    key={val}
+                    onClick={() => setDiet(val)}
                     className={`flex flex-col gap-1.5 rounded-xl border p-3.5 text-left transition ${
                       active
                         ? "border-[#22C55E] bg-[#22C55E]/15"
@@ -173,17 +184,18 @@ export default function ProfilePage() {
               </span>
             </div>
             <div className="flex flex-wrap gap-2">
-              {ALLERGENS.map((a) => {
-                const active = allergens.includes(a.key);
+              {(meta?.allergens || ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"]).map((key) => {
+                const label = ALLERGEN_LABELS[key] || key;
+                const active = allergens.includes(key);
                 return (
                   <button
                     type="button"
-                    key={a.key}
+                    key={key}
                     onClick={() =>
                       setAllergens((prev) =>
                         active
-                          ? prev.filter((x) => x !== a.key)
-                          : [...prev, a.key]
+                          ? prev.filter((x) => x !== key)
+                          : [...prev, key]
                       )
                     }
                     className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium ${
@@ -193,7 +205,7 @@ export default function ProfilePage() {
                     }`}
                   >
                     {active && <AlertTriangle className="h-3.5 w-3.5" />}
-                    {a.label}
+                    {label}
                   </button>
                 );
               })}

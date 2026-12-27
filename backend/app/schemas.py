@@ -11,6 +11,55 @@ CITY_COORDS: dict[str, tuple[float, float, str]] = {
     "pune": (18.5204, 73.8567, "Koregaon Park, Pune"),
 }
 
+DATASET_CUISINES: tuple[str, ...] = (
+    "Biryani",
+    "Chinese",
+    "Desserts",
+    "Healthy",
+    "North Indian",
+    "Seafood",
+    "South Indian",
+    "Street Food",
+)
+
+CUISINE_ALIASES: dict[str, str] = {
+    "biryani": "Biryani",
+    "dum biryani": "Biryani",
+    "chinese": "Chinese",
+    "indo chinese": "Chinese",
+    "desserts": "Desserts",
+    "dessert": "Desserts",
+    "mithai": "Desserts",
+    "meetha": "Desserts",
+    "sweets": "Desserts",
+    "healthy": "Healthy",
+    "salad": "Healthy",
+    "north indian": "North Indian",
+    "punjabi": "North Indian",
+    "tandoori": "North Indian",
+    "seafood": "Seafood",
+    "fish": "Seafood",
+    "machli": "Seafood",
+    "south indian": "South Indian",
+    "dosa": "South Indian",
+    "idli": "South Indian",
+    "street food": "Street Food",
+    "chaat": "Street Food",
+    "chatpata": "Street Food",
+}
+
+
+def normalize_cuisine(cuisine: str | None) -> Optional[str]:
+    if not cuisine:
+        return None
+    key = cuisine.strip().lower()
+    if key in CUISINE_ALIASES:
+        return CUISINE_ALIASES[key]
+    for c in DATASET_CUISINES:
+        if c.lower() == key:
+            return c
+    return "__INVALID_CUISINE__"
+
 ALLERGEN_ALIASES: dict[str, str] = {
     "peanuts": "peanut",
     "peanut": "peanut",

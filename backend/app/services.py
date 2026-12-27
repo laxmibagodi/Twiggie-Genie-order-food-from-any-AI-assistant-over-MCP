@@ -25,6 +25,7 @@ from .schemas import (
     UserProfileOut,
     normalize_allergens,
     normalize_city,
+    normalize_cuisine,
     normalize_diet,
 )
 
@@ -223,8 +224,11 @@ def search_restaurants(
 ) -> list[RestaurantSummaryOut]:
     target_city = normalize_city(city) if city and city.strip().lower() != "all" else user.city
     rq = db.query(Restaurant).filter(Restaurant.city.ilike(target_city))
-    if cuisine:
-        rq = rq.filter(Restaurant.cuisine.ilike(f"%{cuisine.strip()}%"))
+    norm_cuisine = normalize_cuisine(cuisine)
+    if norm_cuisine == "__INVALID_CUISINE__":
+        return []
+    if norm_cuisine:
+        rq = rq.filter(Restaurant.cuisine == norm_cuisine)
     if min_rating is not None:
         rq = rq.filter(Restaurant.rating >= min_rating)
     if only_open:

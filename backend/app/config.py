@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     LLM_BASE_URL: str = "https://api.groq.com/openai/v1"
     LLM_API_KEY: str = ""
     LLM_MODEL: str = "openai/gpt-oss-120b"
+    FALLBACK_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    FALLBACK_API_KEY: str = ""
+    FALLBACK_MODEL: str = "gemini-3.8-flash"
 
     ALLOWED_HOSTS: str = "*"
     CORS_ORIGINS: str = ""

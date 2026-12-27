@@ -45,20 +45,50 @@ def health():
     return {"status": "ok", "service": "twiggy-genie"}
 
 
+@router.get("/meta")
+def dataset_meta(db: Session = Depends(get_db)):
+    """Return real dataset counts, cities, cuisines, diets, and allergens from the database."""
+    from .models import Dish, Restaurant
+    from .schemas import DATASET_CUISINES
+
+    restaurants_count = db.query(Restaurant).count()
+    dishes_count = db.query(Dish).count()
+    cities = sorted({r[0] for r in db.query(Restaurant.city).distinct().all()})
+    cuisines = sorted({r[0] for r in db.query(Restaurant.cuisine).distinct().all()}) or list(DATASET_CUISINES)
+    allergen_set: set[str] = set()
+    for (al,) in db.query(Dish.allergens).all():
+        if al:
+            allergen_set.update(al)
+    return {
+        "restaurants_count": restaurants_count,
+        "dishes_count": dishes_count,
+        "cities": cities,
+        "cuisines": cuisines,
+        "diets": ["veg", "jain", "eggetarian", "nonveg"],
+        "allergens": sorted(allergen_set),
+    }
+
+
 @router.get("/featured")
 def featured_dishes(city: str = Query(default="Bengaluru"), db: Session = Depends(get_db)):
-    """Public endpoint returning real featured dishes from the seeded dataset for the hero carousel."""
-    from .models import Dish, Restaurant
+    """Public endpoint returning real featured dishes from the seeded dataset with real prep+distance ETA."""
+    from .models import Restaurant
+    from .schemas import CITY_COORDS, normalize_city
+
+    norm_city = normalize_city(city)
+    u_lat, u_lng, _ = CITY_COORDS.get(norm_city.lower(), CITY_COORDS["bengaluru"])
 
     restaurants = (
         db.query(Restaurant)
-        .filter(Restaurant.city.ilike(city), Restaurant.is_open.is_(True))
+        .filter(Restaurant.city.ilike(norm_city), Restaurant.is_open.is_(True))
         .order_by(Restaurant.rating.desc())
         .limit(6)
         .all()
     )
     items = []
     for r in restaurants:
+        dist_km = services.haversine_km(u_lat, u_lng, r.lat, r.lng)
+        travel_mins = max(5, round(dist_km * 3.0))
         veg_dishes = [d for d in r.dishes if d.veg_type == "veg"]
         pick = veg_dishes[0] if veg_dishes else (r.dishes[0] if r.dishes else None)
         if pick:
@@ -74,7 +104,7 @@ def featured_dishes(city: str = Query(default="Bengaluru"), db: Session = Depend
                     "spice_level": pick.spice_level,
                     "price": pick.price,
                     "prep_minutes": pick.prep_minutes,
-                    "eta_minutes": pick.prep_minutes + 10,
+                    "eta_minutes": pick.prep_minutes + travel_mins,
                     "rating": pick.rating,
                 }
             )

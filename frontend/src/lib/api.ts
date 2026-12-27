@@ -104,6 +104,19 @@ export interface FeaturedDish {
   rating: number;
 }
 
+export interface DatasetMeta {
+  restaurants_count: number;
+  dishes_count: number;
+  cities: string[];
+  cuisines: string[];
+  diets: string[];
+  allergens: string[];
+}
+
+export async function fetchDatasetMeta(): Promise<DatasetMeta> {
+  return apiFetch<DatasetMeta>("/api/meta", null);
+}
+
 export async function fetchFeaturedDishes(city = "Bengaluru"): Promise<FeaturedDish[]> {
   return apiFetch<FeaturedDish[]>(`/api/featured?city=${encodeURIComponent(city)}`, null);
 }

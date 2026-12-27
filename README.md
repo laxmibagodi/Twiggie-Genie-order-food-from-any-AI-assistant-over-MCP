@@ -93,15 +93,18 @@ Run all 40 sample intents with a fresh user per intent:
 backend\.venv\Scripts\python.exe evals\run.py --limit 40
 ```
 
-### Observed Run (`dry_run_no_llm_key` — set `LLM_API_KEY` for live LLM metrics)
+### Observed Live Run (`evals/run.py --limit 25 --fresh`)
 | Metric | Value |
 | --- | --- |
-| Mode | `dry_run_no_llm_key` |
-| Total Intents | 40 |
-| Passed | 40 (100.0%) |
+| Mode | `live_llm` |
+| Model | `openai/gpt-oss-120b` |
+| Total Intents | 25 |
+| Passed | 25 (100.0%) |
 | Constraint Violations | 0 |
-| Avg Tool Calls | 0.0 (dry run) |
-| Avg Latency | 0.0 ms (dry run) |
+| Avg Tool Calls | 1.08 |
+| Avg Latency | 10,233.2 ms |
+| Prompt / Completion / Total Tokens | 38,202 / 4,301 / 42,503 |
+| Estimated Cost | \$0.008311 |
 
 ---
 

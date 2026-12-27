@@ -291,3 +291,92 @@ def test_mcp_streamable_http_end_to_end(client):
     )
     assert search_resp.status_code == 200
     assert search_resp.json()["result"]["isError"] is False
+
+
+def test_bad_tool_name_stripped_and_fallback_provider(client, monkeypatch):
+    import asyncio
+    from app import agent
+    from app.llm import FallbackRequiredError
+    from app.models import User
+
+    assert agent.sanitize_tool_name("search_restaurants<|channel|>commentary") == "search_restaurants"
+
+    db = SessionLocal()
+    try:
+        tok = _eval_token(client, diet="veg", allergens=["peanut"], city="Bengaluru", budget=500)
+        me = client.get("/api/auth/me", headers=_auth(tok)).json()
+        user = db.query(User).filter(User.id == me["id"]).first()
+        dish = (
+            db.query(Dish)
+            .join(Restaurant)
+            .filter(Restaurant.city == "Bengaluru", Restaurant.is_open.is_(True), Dish.veg_type == "veg")
+            .first()
+        )
+        dish_id = dish.id
+
+        calls = {"n": 0, "fallback_used": []}
+
+        async def fake_chat_completion(messages, tools=None, temperature=0.2, use_fallback=False):
+            calls["n"] += 1
+            calls["fallback_used"].append(use_fallback)
+            # Call 1 (primary): emits tool call with '<|channel|>commentary' suffix
+            if calls["n"] == 1:
+                return {
+                    "model": "primary-mock",
+                    "usage": {"total_tokens": 10},
+                    "choices": [{
+                        "message": {
+                            "role": "assistant",
+                            "tool_calls": [{
+                                "id": "tc1",
+                                "type": "function",
+                                "function": {
+                                    "name": "add_to_cart<|channel|>commentary",
+                                    "arguments": f'{{"dish_id": "{dish_id}", "quantity": 1}}',
+                                },
+                            }],
+                        }
+                    }],
+                }, False
+            # Call 2 (primary): simulates 400 tool_use_failed / 429 / 5xx / timeout -> triggers fallback
+            if calls["n"] == 2:
+                raise FallbackRequiredError("simulated_429_or_tool_use_failed")
+            # Call 3 (fallback): tries to re-run add_to_cart, which must be skipped via ALREADY_EXECUTED
+            if calls["n"] == 3:
+                assert use_fallback is True
+                return {
+                    "model": "gemini-3.8-flash",
+                    "usage": {"total_tokens": 15},
+                    "choices": [{
+                        "message": {
+                            "role": "assistant",
+                            "tool_calls": [{
+                                "id": "tc2",
+                                "type": "function",
+                                "function": {
+                                    "name": "add_to_cart",
+                                    "arguments": f'{{"dish_id": "{dish_id}", "quantity": 1}}',
+                                },
+                            }],
+                        }
+                    }],
+                }, True
+            # Call 4 (fallback): final text reply, still using fallback
+            assert use_fallback is True
+            return {
+                "model": "gemini-3.8-flash",
+                "usage": {"total_tokens": 12},
+                "choices": [{"message": {"role": "assistant", "content": "Added safely!"}}],
+            }, True
+
+        monkeypatch.setattr(agent, "chat_completion", fake_chat_completion)
+        res = asyncio.run(agent.run_agent_turn(db, user, "add veg dish"))
+        assert res["reply"] == "Added safely!"
+        assert res["model"] == "gemini-3.8-flash"
+        assert res["tool_trace"][0]["tool"] == "add_to_cart"
+        assert res["tool_trace"][0]["ok"] is True
+        # Cart quantity must be 1 (not 2!), proving add_to_cart was NOT re-executed on fallback
+        assert res["cart"]["item_count"] == 1
+        assert calls["fallback_used"] == [False, False, True, True]
+    finally:
+        db.close()

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, Copy, History, Terminal } from "lucide-react";
 import { TopBar } from "@/components/TopBar";
 import { API_BASE, apiFetch, Cart, Order, UserProfile } from "@/lib/api";
+import { getDishPhoto } from "@/lib/photos";
 
 const PHOTOS = ["/food/thali.jpg", "/food/dosa.jpg", "/food/paneer.jpg"];
 
@@ -81,39 +82,48 @@ export default function HistoryPage() {
               No past orders yet.
             </div>
           ) : (
-            orders.map((ord, idx) => (
-              <div
-                key={ord.order_id}
-                className="tg-card flex flex-wrap items-center justify-between gap-4 p-4"
-              >
-                <div className="flex items-center gap-3.5">
-                  <img
-                    src={PHOTOS[idx % PHOTOS.length]}
-                    alt={ord.restaurant_name}
-                    className="h-14 w-14 shrink-0 rounded-xl border border-[#1B3325] object-cover"
-                  />
-                  <div>
-                    <div className="text-sm font-bold text-[#F5F7F5]">
-                      {ord.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}
-                    </div>
-                    <div className="mt-1 text-xs text-[#8FA596]">
-                      {ord.order_id} • {ord.restaurant_name} • {ord.status}
+            orders.map((ord) => {
+              const photo = getDishPhoto(ord.items[0]?.name || "", undefined, ord.items[0]?.veg_type);
+              return (
+                <div
+                  key={ord.order_id}
+                  className="tg-card flex flex-wrap items-center justify-between gap-4 p-4"
+                >
+                  <div className="flex items-center gap-3.5">
+                    {photo ? (
+                      <img
+                        src={photo}
+                        alt={ord.restaurant_name}
+                        className="h-14 w-14 shrink-0 rounded-xl border border-[#1B3325] object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[#1B3325] bg-gradient-to-br from-[#0C1510] to-[#1B3325] text-[10px] font-bold text-[#22C55E]">
+                        ORDER
+                      </div>
+                    )}
+                    <div>
+                      <div className="text-sm font-bold text-[#F5F7F5]">
+                        {ord.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}
+                      </div>
+                      <div className="mt-1 text-xs text-[#8FA596]">
+                        {ord.order_id} • {ord.restaurant_name} • {ord.status}
+                      </div>
                     </div>
                   </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono text-sm font-bold text-[#22C55E]">
+                      ₹{ord.total_amount}
+                    </span>
+                    <button
+                      onClick={() => handleReorder(ord)}
+                      className="tg-btn rounded-lg px-3.5 py-1.5 text-xs"
+                    >
+                      Reorder
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-sm font-bold text-[#22C55E]">
-                    ₹{ord.total_amount}
-                  </span>
-                  <button
-                    onClick={() => handleReorder(ord)}
-                    className="tg-btn rounded-lg px-3.5 py-1.5 text-xs"
-                  >
-                    Reorder
-                  </button>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </section>
 

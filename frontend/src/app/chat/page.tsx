@@ -34,6 +34,7 @@ import {
   ToolTraceItem,
   UserProfile,
 } from "@/lib/api";
+import { getDishPhoto } from "@/lib/photos";
 
 interface ChatMessage {
   id: string;
@@ -465,17 +466,25 @@ export default function ChatPage() {
                   {/* 3 Dish Cards */}
                   {!m.allergenBlocked && m.dishCards && m.dishCards.length > 0 && (
                     <div className="grid gap-3 pt-1 sm:grid-cols-3">
-                      {m.dishCards.slice(0, 3).map((d, idx) => (
-                        <div
-                          key={d.id}
-                          className="flex flex-col justify-between overflow-hidden rounded-xl border border-[#1B3325] bg-[#0C1510]"
-                        >
-                          <img
-                            src={PHOTOS[idx % PHOTOS.length]}
-                            alt={d.name}
-                            className="h-28 w-full object-cover"
-                          />
-                          <div className="flex flex-1 flex-col justify-between p-3 text-xs">
+                      {m.dishCards.slice(0, 3).map((d) => {
+                        const photo = getDishPhoto(d.name, undefined, d.veg_type);
+                        return (
+                          <div
+                            key={d.id}
+                            className="flex flex-col justify-between overflow-hidden rounded-xl border border-[#1B3325] bg-[#0C1510]"
+                          >
+                            {photo ? (
+                              <img
+                                src={photo}
+                                alt={d.name}
+                                className="h-28 w-full object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-28 w-full items-center justify-center bg-gradient-to-br from-[#0C1510] via-[#1B3325]/60 to-[#050A07] text-xs font-semibold text-[#22C55E]">
+                                {d.veg_type.toUpperCase()}
+                              </div>
+                            )}
+                            <div className="flex flex-1 flex-col justify-between p-3 text-xs">
                             <div>
                               <div className="flex items-start justify-between gap-1">
                                 <span className="font-bold text-[#F5F7F5]">
@@ -493,15 +502,16 @@ export default function ChatPage() {
                                 <span>• {d.eta_minutes ?? d.prep_minutes}m</span>
                               </div>
                             </div>
-                            <button
-                              onClick={() => addDish(d.id)}
-                              className="tg-btn mt-3 w-full rounded-lg py-1.5 text-xs"
-                            >
-                              Add
-                            </button>
+                              <button
+                                onClick={() => addDish(d.id)}
+                                className="tg-btn mt-3 w-full rounded-lg py-1.5 text-xs"
+                              >
+                                Add
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

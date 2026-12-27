@@ -14,7 +14,14 @@ import {
   Zap,
 } from "lucide-react";
 import { TopBar } from "@/components/TopBar";
-import { apiFetch, FeaturedDish, fetchFeaturedDishes, UserProfile } from "@/lib/api";
+import {
+  apiFetch,
+  DatasetMeta,
+  FeaturedDish,
+  fetchDatasetMeta,
+  fetchFeaturedDishes,
+  UserProfile,
+} from "@/lib/api";
 
 const EXAMPLE_CHIPS = [
   "Jain thali under ₹350",
@@ -26,6 +33,7 @@ export default function LandingPage() {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [featured, setFeatured] = useState<FeaturedDish[]>([]);
+  const [meta, setMeta] = useState<DatasetMeta | null>(null);
   const [prompt, setPrompt] = useState("Kuch teekha under ₹300, no peanuts");
   const [listening, setListening] = useState(false);
 
@@ -33,6 +41,7 @@ export default function LandingPage() {
     fetchFeaturedDishes("Bengaluru")
       .then(setFeatured)
       .catch(() => {});
+    fetchDatasetMeta().then(setMeta).catch(() => {});
     const tok = localStorage.getItem("twiggy_token");
     if (tok) {
       apiFetch<UserProfile>("/api/auth/me", tok)
@@ -168,7 +177,7 @@ export default function LandingPage() {
                   Peanut-Free Verified
                 </div>
                 <div className="text-xs text-[#22C55E]">
-                  3,000 Dishes • Live Scan
+                  {meta ? `${meta.dishes_count} Dishes • ${meta.restaurants_count} Restaurants` : "Live Dataset • Guarded"}
                 </div>
               </div>
             </div>
