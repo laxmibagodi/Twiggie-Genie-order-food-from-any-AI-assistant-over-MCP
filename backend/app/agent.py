@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from . import services
 from .llm import LLMError, chat_completion
-from .models import User
+from .models import OrderConfirmation, User
 
 
 class SearchArgs(BaseModel):
@@ -210,14 +210,27 @@ def _build_system_prompt(db: Session, user: User) -> str:
     budget_str = f"₹{user.default_budget}" if user.default_budget else "none set"
     allergens_str = ", ".join(user.allergens or []) or "none"
 
-    return f"""You are Genie, Twiggy's friendly AI food ordering assistant. You understand English and Hinglish naturally.
+    pending_conf = (
+        db.query(OrderConfirmation)
+        .filter(OrderConfirmation.user_id == user.id, OrderConfirmation.used.is_(False))
+        .order_by(OrderConfirmation.created_at.desc())
+        .first()
+    )
+    conf_note = (
+        f"\nPending confirmation_id from preview_order: {pending_conf.id} (total ₹{pending_conf.total_amount}). "
+        "If the user says 'yes' or 'haan', call place_order with this confirmation_id."
+        if pending_conf
+        else ""
+    )
+
+    return f"""You are Genie, Twiggy's friendly AI food ordering assistant. You understand English, Hindi, and Hinglish naturally.
 
 User profile (authoritative):
 - City: {user.city}
 - Address: {user.address}
 - Diet: {user.diet}
 - Allergens: {allergens_str}
-- Default budget: {budget_str}{past_summary}
+- Default budget: {budget_str}{past_summary}{conf_note}
 
 Rules you MUST follow:
 1. NEVER invent restaurant IDs, dish IDs, or prices. Always use tools to search or inspect menus.

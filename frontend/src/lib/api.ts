@@ -89,6 +89,25 @@ export interface ToolTraceItem {
   error?: { code?: string; message?: string } | null;
 }
 
+export interface FeaturedDish {
+  id: string;
+  restaurant_id: string;
+  restaurant_name: string;
+  city: string;
+  cuisine: string;
+  name: string;
+  veg_type: string;
+  spice_level: number;
+  price: number;
+  prep_minutes: number;
+  eta_minutes: number;
+  rating: number;
+}
+
+export async function fetchFeaturedDishes(city = "Bengaluru"): Promise<FeaturedDish[]> {
+  return apiFetch<FeaturedDish[]>(`/api/featured?city=${encodeURIComponent(city)}`, null);
+}
+
 export async function apiFetch<T>(
   path: string,
   token: string | null,
