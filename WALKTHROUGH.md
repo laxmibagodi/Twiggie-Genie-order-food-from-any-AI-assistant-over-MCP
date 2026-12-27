@@ -1,32 +1,80 @@
-# Twiggy Genie — Code Walkthrough
+# Twiggy Genie: code walkthrough
 
-## Backend (`backend/app/`)
+## The system in one minute
 
-- **`config.py`**: Loads environment variables (`LLM_*`, `FALLBACK_*`, `DATABASE_URL`, `JWT_SECRET`, `ALLOWED_ORIGINS`, `MCP_SERVER_URL`) via `pydantic-settings` and enforces `validate_required()` on startup.
-- **`database.py`**: Configures SQLAlchemy engine (Supabase Postgres session pooler in production, SQLite locally) and enables Row Level Security (`ENABLE ROW LEVEL SECURITY`) on all tables.
-- **`models.py`**: SQLAlchemy ORM models for `User`, `Restaurant`, `Dish`, `Cart`, `CartItem`, `OrderConfirmation`, and `Order`.
-- **`schemas.py`**: Pydantic schemas and normalization helpers for `diet`, `allergens` (English + Hindi aliases like `moongphali` → `peanut`), `cuisine` (mapped strictly to dataset values), and `city` coordinates.
-- **`auth.py`**: `bcrypt` password hashing and `PyJWT` bearer token creation/verification.
-- **`seed.py`**: Idempotent seeder loading all 120 restaurants and 3,000 dishes from `data/twiggy_genie_v1/`.
-- **`services.py`**: Single source of truth for all business rules and guardrails (diet hierarchy, allergen + missing-data blocking, closed-restaurant checks, Haversine + prep ETA, `confirmation_id` verification, `>₹2,000` high-value check, and order simulator).
-- **`mcp_server.py`**: Official `mcp` Python SDK (`MCPServer`) exposing all 8 typed tools over Streamable HTTP at `/mcp`, authenticating strictly from `Authorization: Bearer <token>`.
-- **`llm.py`**: Groq primary adapter (`20s` timeout, `400 tool_use_failed` retry at `temperature=0.2`) with automatic `FallbackRequiredError` handoff to Gemini (`FALLBACK_*`).
-- **`agent.py`**: Genie tool-calling loop with `<|` tool-name sanitization, Pydantic argument validation + retry, code-blocked same-turn `place_order`, `>₹2,000` double confirmation, and non-repeating fallback state.
-- **`routes.py`**: FastAPI REST endpoints (`/api/health`, `/api/meta`, `/api/featured`, `/api/auth/*`, `/api/eval/token`, `/api/restaurants*`, `/api/cart*`, `/api/orders*`, `/api/chat*`).
-- **`main.py`**: FastAPI entrypoint running env validation, DB seeding, RLS setup, and `mcp.session_manager.run()` inside `lifespan`.
+A FastAPI backend holds all business rules in one file, `services.py`. REST routes, the MCP server and the Genie agent all call it, so a rule written once applies everywhere. The Next.js app only displays and sends requests.
 
-## Frontend (`frontend/src/`)
+> Note: Genie has its own tool definitions mirroring the MCP tools and calls the service layer directly. It does not go through `/mcp` over the network.
 
-- **`lib/api.ts`**: Typed fetch wrapper, `/api/meta` + `/api/featured` clients, and SSE stream consumer for `/api/chat/stream`.
-- **`lib/photos.ts`**: Dish-name and cuisine photo matcher (`getDishPhoto`) ensuring vegetarian dishes never display meat photos.
-- **`components/TopBar.tsx` & `ConfirmModal.tsx`**: Shared navigation bar and confirmation modal (`>₹2,000` checkbox).
-- **App Router Pages**: `/` (Landing), `/auth` (Sign up / Log in), `/profile` (Food profile), `/chat` (Chat, tool traces, allergen block, live cart), `/track` (Live tracking), and `/history` (Order history + Connect MCP).
+---
 
-## Likely Walkthrough Questions
+## Where things live (`backend/app/`)
 
-1. **Why does `confirmation_id` live in code instead of the prompt?**
-   Because LLM prompts are probabilistic; storing a DB-backed `confirmation_id` bound to `(user_id, cart_hash, total_amount)` with a 5-minute TTL guarantees an order can never be placed without a valid, unmodified preview.
-2. **How do you prevent prompt injections in restaurant descriptions?**
-   `Restaurant.description` is stored in the DB for seeding completeness but is never included in `RestaurantSummaryOut`, `MenuOut`, or any MCP tool / LLM context.
-3. **How does the agent decide to ask vs. act?**
-   Genie asks at most one clarifying question only when intent is ambiguous (e.g. `"something nice"`), and otherwise immediately searches, adds safe dishes, and previews the order.
+| File | Job |
+| --- | --- |
+| `main.py`, `config.py`, `database.py` | Startup, CORS, settings, database and RLS |
+| `models.py`, `schemas.py`, `seed.py` | Tables, typed inputs and outputs, dataset loading |
+| `auth.py` | `bcrypt` passwords, JWT tokens |
+| `services.py` | Search, cart, preview, order, tracking and every guardrail |
+| `mcp_server.py` | 8 MCP tools at `/mcp`, user taken from the bearer token |
+| `agent.py` | Tool-calling loop (at most 8 rounds) and chat-level safety |
+| `llm.py` | Groq first, Gemini fallback |
+| `routes.py` | REST endpoints for the web app |
+
+Frontend pages are in `frontend/src/app/`. Tests are in `backend/tests/`, evals in `evals/run.py`.
+
+---
+
+## One order through the code
+
+1. The message reaches `run_agent_turn` in `agent.py`.
+2. The model picks a tool. Its arguments are validated with Pydantic.
+3. `services.search_restaurants` filters by the user's diet and allergens.
+4. `add_to_cart` checks closed restaurant, diet, allergens and one-restaurant cart.
+5. `preview_order` stores a confirmation id with a hash of the cart and the total.
+6. On a later `"yes"`, `place_order` checks the id again and creates the order.
+7. `track_order` moves the status by elapsed time: `15s` accepted, `45s` preparing, `90s` out for delivery, `150s` delivered.
+
+---
+
+## Why the confirmation id lives in code
+
+A prompt is a request; code is a rule. The id is random, stored in the database, bound to one user, one cart hash and one total, expires, and works once. A model that hallucinates an id, reuses one, or changes the cart is rejected. The agent also blocks preview and place in the same turn.
+
+---
+
+## How the agent decides to ask or act
+
+The model decides, guided by the system prompt: if a request is truly ambiguous (`"something nice"`, or `"make it two"` with an empty cart), ask exactly one short question and add nothing. Otherwise act. This is the one behaviour that relies on the prompt; safety does not.
+
+---
+
+## Guardrails
+
+- **Diet:** `jain` means veg and Jain-friendly; `eggetarian` allows egg.
+- **Allergens:** English and Hindi names are normalised. If the user has allergies and a dish has no allergen data, it is blocked.
+- **Above ₹2,000:** needs `acknowledge_high_value`, and in chat a second confirmation.
+- **Injected text:** restaurant descriptions are never sent to the model or tools.
+- **ETA:** prep time plus travel (haversine distance × 3 minutes per km, minimum 5).
+- **Isolation:** every query is scoped to the token's user. RLS blocks public database access; isolation between users is enforced by the application.
+
+---
+
+## A real failure and the fix
+
+During live use, `gpt-oss` sometimes returned a tool name like `search_restaurants<|channel|>commentary`, and Groq rejected the call with a `400`. **Fix:** strip everything from `<|`, retry once at a lower temperature (`0.2`), then fall back to Gemini without repeating cart or order actions.
+
+---
+
+## Evals: what the numbers mean
+
+25 intents, live model, fresh user each, checked against database state: **25 passed, 0 violations, 1.08 tool calls, 10.2 s average**. A perfect score on 25 cases does not prove there are no bugs. It covers only part of the sample intents.
+
+---
+
+## Likely questions
+
+- **Why one service layer?** So no entry point can skip a rule.
+- **Can the model change prices?** No. Totals are computed on the server.
+- **What if the menu price changes after preview?** The cart hash includes price, so the id is rejected.
+- **What if the LLM is down?** The fallback provider answers; REST and MCP ordering do not depend on the LLM.
