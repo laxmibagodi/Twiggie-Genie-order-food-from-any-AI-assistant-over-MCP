@@ -1,49 +1,71 @@
-# Twiggy Genie — Order Food from Any AI Assistant over MCP
+# 🧞 Twiggy Genie: an AI ordering system over MCP
 
-**Twiggy Genie** is a full-stack, guardrail-enforced AI food ordering platform across **6 Indian cities** (`Bengaluru`, `Mumbai`, `Delhi`, `Hyderabad`, `Chennai`, `Pune`) seeded with **120 restaurants** and **3,000 dishes**. It exposes a **FastAPI commerce backend**, a **remote Streamable HTTP MCP server (`/mcp`)** authenticated per user, and **Genie**, a dark-emerald **Next.js** web agent with streaming tool traces, Hinglish/Hindi voice ordering, live cart, confirmation modal, and real-time order tracking.
+**Hungry? Just say it.**
+
+Twiggy Genie is an agentic AI system that takes a craving said in everyday language (`"kuch teekha under ₹300, no peanuts"`) and turns it into a safe, confirmed, and trackable food order. An LLM agent understands intent and calls typed tools over the Model Context Protocol, so the same ordering brain serves Twiggy's own voice-enabled chat and external assistants such as Claude and Cursor. The model handles the conversation; server-side code has the final say on safety and money.
+
+**Live app:** https://twiggygenie-two.vercel.app/ · **API:** https://twiggie-genie-order-food-from-any-ai-libl.onrender.com · **MCP:** `/mcp` (Streamable HTTP) · [Health](https://twiggie-genie-order-food-from-any-ai-libl.onrender.com/api/health)
+
+> Free hosting: the first request may take about a minute.
+
+Seeded with **120 restaurants** and **3,000 dishes** across **Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and Pune**.
 
 ---
 
-## Live Deployments
+## Why it is an AI system, not just a web app
 
-| Service | URL |
+- **Agent with tool calling:** the LLM plans, calls typed MCP tools, handles multi-turn edits, and asks a clarifying question when a request is ambiguous.
+- **One brain, any client:** Genie and external assistants share the same tools and business rules.
+- **The model proposes, code decides:** allergen, diet, price, and confirmation rules never depend on the prompt.
+- **Resilient:** Groq `openai/gpt-oss-120b` first, Gemini as automatic fallback, without repeating cart or order actions that already succeeded.
+- **Multilingual and voice:** English, Hindi, and Hinglish, with speech in and out (`en-IN` / `hi-IN`).
+- **Evaluated:** an agent eval that checks database state, not reply text.
+
+---
+
+## Built to be trusted with an order
+
+- **Your data stays yours.** Passwords are hashed with `bcrypt`, every request is tied to a signed token, and carts, orders, and confirmations are scoped to one user, with row level security enabled on the database.
+- **Commerce that behaves like the real thing.** Search understands cuisine, veg preference, price, rating, and delivery time (prep plus distance). Orders move from placed to delivered, and closed kitchens don't take orders.
+- **Any assistant can order.** Eight typed MCP tools, each acting only for the token's owner. Claude, Cursor, or MCP Inspector follow the same preview-then-place flow as Genie.
+- **Conversation, not forms.** Say `"make it two"` or swap a dish mid-chat. Genie asks when a request is ambiguous, shows the cart, and waits for your `yes`.
+- **Safety the model can't talk its way around.** Allergen, diet, high-value, and confirmation rules run on the server, and text hidden in restaurant data never reaches the model.
+- **Measured and documented.** A resumable eval checks what actually landed in the database, tests cover the risky paths, and the design decisions are written down.
+
+---
+
+## Tech stack
+
+| Layer | Technology |
 | --- | --- |
-| **Web App (Vercel)** | https://twiggygenie-two.vercel.app/ |
-| **Commerce API & Agent (Render)** | https://twiggie-genie-order-food-from-any-ai-libl.onrender.com |
-| **Remote MCP Endpoint (Streamable HTTP)** | https://twiggie-genie-order-food-from-any-ai-libl.onrender.com/mcp |
-| **Health Check** | https://twiggie-genie-order-food-from-any-ai-libl.onrender.com/api/health |
+| AI agent | Tool-calling loop on Groq `openai/gpt-oss-120b`, Gemini fallback |
+| Protocol | Model Context Protocol, official Python SDK, Streamable HTTP |
+| Backend | Python, FastAPI, Pydantic, SQLAlchemy |
+| Database | Supabase PostgreSQL with row level security (SQLite locally) |
+| Frontend | Next.js, React, TypeScript, Tailwind CSS |
+| Voice | Web Speech API (English, Hindi) |
+| Auth | `bcrypt`, JWT bearer tokens |
+| Quality | `pytest`, custom agent eval harness |
+| Deployment | Vercel (web), Render (API and MCP) |
 
 ---
 
-## Screenshots & End-to-End Walkthrough
+## Screens
 
-### 1. Landing Hero (`/`)
-Full-width biryani hero, `"Hungry? Just say it."`, Hinglish/English voice-enabled prompt bar, example chips, floating safety/dish cards, and 3 feature cards.
-![Landing Screen](docs/screenshots/01-landing.png)
+| Landing | Sign up / Log in |
+| --- | --- |
+| ![Landing](docs/screenshots/01-landing.png) | ![Auth](docs/screenshots/02-auth.png) |
 
-### 2. Sign Up & Log In (`/auth`)
-`bcrypt` + `PyJWT` authentication with `"Aao, shuru karein"` Log in / Sign up tabs.
-![Auth Screen](docs/screenshots/02-auth.png)
+| Food profile | Chat and live cart |
+| --- | --- |
+| ![Profile](docs/screenshots/03-profile.png) | ![Chat](docs/screenshots/04-chat-and-cart.png) |
 
-### 3. Food Profile & Guardrail Setup (`/profile`)
-Address, city, 4 diet modes (`Veg`, `Jain`, `Eggetarian`, `Non-veg`), red hard-block allergen chips (supporting English & Hindi aliases like `moongphali` → `peanut`), and default meal budget slider.
-![Profile Setup](docs/screenshots/03-profile.png)
+| Confirm order | Live tracking |
+| --- | --- |
+| ![Confirm](docs/screenshots/05-confirm-modal.png) | ![Tracking](docs/screenshots/06-live-tracking.png) |
 
-### 4. Streaming Chat, Tool Traces, Allergen Safety & Live Cart (`/chat`)
-Side-by-side chat with visible tool-call chips, 3 dish cards, voice input/output (`en-IN` / `hi-IN`), allergen/diet refusal handling, and live `"Your cart"` panel.
-![Chat and Live Cart](docs/screenshots/04-chat-and-cart.png)
-
-### 5. Confirmation Modal (DB-Backed `confirmation_id`)
-Itemized summary over blurred background with 5-minute single-use `confirmation_id` badge, server-computed totals, and mandatory `>₹2,000` double-confirmation checkbox when applicable.
-![Confirm Modal](docs/screenshots/05-confirm-modal.png)
-
-### 6. Live Order Tracking (`/track`)
-Time-based order lifecycle (`PLACED` → `ACCEPTED` → `PREPARING` → `OUT_FOR_DELIVERY` → `DELIVERED`) with `"Bas X min mein aa raha hai!"` banner, red `Cancel order` button, and safety verification note.
-![Live Order Tracking](docs/screenshots/06-live-tracking.png)
-
-### 7. Order History & Connect MCP (`/history`)
-Past orders with one-click `Reorder` on the left, and personal Bearer token + ready-to-copy MCP client config on the right.
-![Order History and Connect MCP](docs/screenshots/07-history-and-mcp.png)
+**Order history and Connect MCP**
+![History](docs/screenshots/07-history-and-mcp.png)
 
 ---
 
@@ -51,61 +73,47 @@ Past orders with one-click `Reorder` on the left, and personal Bearer token + re
 
 ```mermaid
 flowchart LR
-  User["User (Web UI / Claude Desktop / Cursor / MCP Inspector)"]
-  Next["Next.js Web App (Vercel)"]
-  API["FastAPI REST API (/api/*)"]
-  MCP["Twiggy MCP Server (/mcp Streamable HTTP)"]
-  Agent["Genie Agent (agent.py + llm.py: Groq -> Gemini Fallback)"]
-  Svc["Single Service Layer + Guardrails (services.py)"]
-  DB["PostgreSQL (Supabase RLS) / SQLite"]
-
-  User --> Next
-  User -->|Bearer JWT| MCP
-  Next --> API
-  API --> Agent
-  Agent --> Svc
-  API --> Svc
-  MCP --> Svc
-  Svc --> DB
+  U[User] --> W[Next.js Genie UI]
+  W --> A[Agent: Groq, Gemini fallback]
+  X[Claude / Cursor / Inspector] --> M[MCP server /mcp]
+  A --> S[Service layer and guardrails]
+  M --> S
+  R[REST API] --> S
+  S --> D[(Supabase Postgres)]
 ```
 
-- **Single Service Layer (`backend/app/services.py`)**: REST routes, MCP tools, Genie agent, and `pytest` tests all execute the exact same business logic and guardrails.
-- **LLM Reliability (`backend/app/llm.py` & `backend/app/agent.py`)**:
-  - Primary: Groq (`openai/gpt-oss-120b`) with `20s` timeout and single retry at `temperature=0.2` on `400 tool_use_failed`.
-  - Automatic Fallback: switches to Gemini (`FALLBACK_BASE_URL`, `FALLBACK_API_KEY`, `FALLBACK_MODEL`) on repeated `400 tool_use_failed`, `429`, `5xx`, or `20s` timeout, passing plain conversation + obtained tool summaries and never re-running already-succeeded mutating cart/order tools.
-  - Strips `<|...` suffixes from malformed tool names before execution and history storage, and never leaks raw API errors to users.
-
 ---
 
-## Code-Enforced Guardrails (Not Just Prompts)
+## Guardrails in code
 
-| Guardrail | Enforcement in Code |
+| Risk | Enforcement |
 | --- | --- |
-| **Allergen Safety** | Blocks any dish containing a user's allergen **or missing allergen data (`None`)** in `services.py` (`add_to_cart`, `preview_order`, `place_order`, `search_restaurants`, `get_menu`). Normalizes Hindi/Hinglish words (`moongphali` → `peanut`, `kaju`/`badam` → `tree_nut`, `doodh`/`paneer`/`ghee` → `dairy`, `gehun` → `gluten`, `anda` → `egg`, `jhinga` → `shellfish`). |
-| **Diet Hierarchy** | Strict server-side enforcement: `jain` (`veg_type == "veg"` AND `jain_friendly == True`) < `veg` < `eggetarian` < `nonveg`. |
-| **Closed Restaurants** | Checked at `add_to_cart`, `preview_order`, and `place_order` (`RESTAURANT_CLOSED`). |
-| **Single-Use Confirmation ID** | `preview_order` stores a random `conf_<hex>` bound to `(user_id, cart_hash, total_amount)` with a 5-minute TTL. `place_order` rejects missing, foreign, expired, reused, or cart-modified confirmation IDs, and `agent.py` blocks `place_order` in the same turn as `preview_order`. |
-| **High-Value (`>₹2,000`) Double Confirm** | Orders above `₹2,000` require `acknowledge_high_value=true` after a second explicit user confirmation. |
-| **Prompt Injection Defense** | `Restaurant.description` (which contains injected instructions in the dataset) is omitted from all REST, MCP, and LLM tool outputs. |
-| **Per-User Isolation & RLS** | Every cart, confirmation, and order is scoped to `user_id` from the JWT. Row Level Security (`ENABLE ROW LEVEL SECURITY` with no public policies) is enabled on all Postgres tables. |
+| **Allergens** | Dishes with the user's allergen, or missing allergen data, are blocked at search, menu, cart, preview, and order. Hindi words are normalised (`moongphali` → `peanut`). |
+| **Diet** | Server-side hierarchy, Jain strictest (`jain` < `veg` < `eggetarian` < `nonveg`). |
+| **Closed restaurant** | Rejected at cart, preview, and order. |
+| **Unconfirmed order** | `conf_` id bound to user, cart hash, and total; 5-minute, single use; no preview and place in one turn. |
+| **Above ₹2,000** | Second explicit confirmation required (`acknowledge_high_value=true`). |
+| **Prompt injection** | Restaurant descriptions are omitted from all tool and API output. |
 
 ---
 
-## Getting a Test Token (Automated Eval Contract)
+## MCP tools
+
+`search_restaurants` · `get_menu` · `add_to_cart` · `view_cart` · `preview_order` · `place_order` · `track_order` · `cancel_order`
+
+---
+
+## Connect over MCP
+
+Get a test token:
 
 ```bash
 curl -X POST https://twiggie-genie-order-food-from-any-ai-libl.onrender.com/api/eval/token \
   -H "Content-Type: application/json" \
-  -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
 
-Returns `{"token": "<JWT>", "user_id": "..."}` with a default address in that city, usable immediately as the Bearer token for `/api/*` and `/mcp`.
-
----
-
-## MCP Client Configuration (Claude Desktop / Cursor / MCP Inspector)
-
-Connect over **Streamable HTTP** to `/mcp`:
+Use it in Cursor, Claude Desktop, or MCP Inspector (Streamable HTTP):
 
 ```json
 {
@@ -120,77 +128,45 @@ Connect over **Streamable HTTP** to `/mcp`:
 }
 ```
 
-### Exposed MCP Tools (8 Typed Tools)
-1. `search_restaurants` — Filters open restaurants & dishes by query, city, cuisine (with Hindi aliases), max price, min rating, spice level, and prep + Haversine travel ETA (capped at 5 results; auto-applies user diet & allergens).
-2. `get_menu` — Returns a restaurant's menu filtered by user diet & allergens (omits `description`).
-3. `add_to_cart` — Enforces open restaurant, single-restaurant cart, diet, and allergen guardrails.
-4. `view_cart` — Returns server-computed line totals, subtotal, and total.
-5. `preview_order` — Generates the 5-minute, single-use `confirmation_id` and flags budget/`>₹2,000` warnings.
-6. `place_order` — Validates `confirmation_id`, cart hash, and `acknowledge_high_value` before creating the order.
-7. `track_order` — Advances and returns time-based status (`PLACED` → `ACCEPTED` → `PREPARING` → `OUT_FOR_DELIVERY` → `DELIVERED`).
-8. `cancel_order` — Cancels an order while `PLACED` or `ACCEPTED`.
-
 ---
 
-## Verification & Evaluation Results
+## Evaluation
 
-### Automated `pytest` Suite (`backend/tests/test_guardrails_and_mcp.py`)
-```bash
-backend\.venv\Scripts\python.exe -m pytest backend\tests -v
-```
-**Result: `9 passed in 4.88s`**
-- `test_seed_counts_and_eval_token`
-- `test_allergen_and_missing_allergen_blocked`
-- `test_diet_hierarchy_jain_stricter_than_veg`
-- `test_closed_restaurant_blocked`
-- `test_confirmation_id_rules_and_cross_user_isolation`
-- `test_high_value_and_budget_guardrail`
-- `test_prompt_injection_stripped_from_api_and_mcp`
-- `test_mcp_streamable_http_end_to_end`
-- `test_bad_tool_name_stripped_and_fallback_provider`
+`python evals/run.py --limit 25 --fresh` (live LLM, fresh user per intent, 25 of the sample intents)
 
-### End-to-End Intent Evaluation (`evals/run.py --limit 25 --fresh`)
-Resumable harness creating a fresh user per intent via `POST /api/eval/token` and asserting directly on DB state:
-
-| Metric | Observed Value |
+| Metric | Result |
 | --- | --- |
-| Mode | `live_llm` |
-| Primary Model | `openai/gpt-oss-120b` (Groq) |
-| Total Intents Run | 25 |
-| Passed | **25 (100.0%)** |
-| Constraint Violations | **0** |
-| Avg Tool Calls / Intent | 1.08 |
-| Avg Latency | 10,233.2 ms |
-| Tokens (Prompt / Completion / Total) | 38,202 / 4,301 / 42,503 |
-| Estimated Cost | \$0.008311 |
+| Passed | **25 / 25** |
+| Constraint violations | **0** |
+| Avg tool calls per intent | 1.08 |
+| Avg latency | 10.2 s |
+| Tokens (prompt / completion / total) | 38,202 / 4,301 / 42,503 |
+| Estimated cost | \$0.0083 |
+
+**Tests:** `9 passed` (`python -m pytest backend/tests -v`), covering allergens, diet, closed restaurants, confirmation ids, user isolation, high value, injection, MCP end to end, and LLM fallback.
 
 ---
 
-## Local Setup
+## Run locally
 
-### 1. Backend (FastAPI + MCP)
 ```bash
 cd backend
 python -m venv .venv
-.venv\Scripts\activate      # macOS/Linux: source .venv/bin/activate
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env        # Fill in LLM_API_KEY, FALLBACK_API_KEY, DATABASE_URL, JWT_SECRET
+cp .env.example .env           # LLM_*, FALLBACK_*, DATABASE_URL, JWT_SECRET, ALLOWED_ORIGINS
 uvicorn app.main:app --reload --port 8000
 ```
-On startup, the backend validates required environment variables, enables RLS on Postgres tables, and idempotently seeds **120 restaurants** and **3,000 dishes** from `data/twiggy_genie_v1/`.
 
-### 2. Frontend (Next.js)
 ```bash
 cd frontend
 npm install
-cp ../web/.env.example .env.local
+cp ../web/.env.example .env.local   # NEXT_PUBLIC_API_URL
 npm run dev
 ```
-Open `http://localhost:3000`.
 
 ---
 
-## Further Documentation
-- [ARCHITECTURE.md](ARCHITECTURE.md) — System diagram, DB schema, confirmation ID design, and ask-vs-act logic
-- [WALKTHROUGH.md](WALKTHROUGH.md) — File-by-file walkthrough and likely Q&A
-- [ASSUMPTIONS.md](ASSUMPTIONS.md) — Diet hierarchy, allergen normalization, ETA formula, and simulator timings
+## Docs
+
+[Architecture](ARCHITECTURE.md) · [Walkthrough](WALKTHROUGH.md) · [Assumptions](ASSUMPTIONS.md)
