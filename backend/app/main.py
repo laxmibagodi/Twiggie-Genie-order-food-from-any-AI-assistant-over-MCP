@@ -14,6 +14,7 @@ mcp_asgi_app = create_mcp_asgi_app()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    get_settings().validate_required()
     Base.metadata.create_all(bind=engine)
     enable_rls_on_all_tables()
     db = SessionLocal()

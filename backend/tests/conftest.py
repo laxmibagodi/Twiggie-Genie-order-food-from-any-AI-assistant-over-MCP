@@ -11,6 +11,8 @@ if str(BACKEND_DIR) not in sys.path:
 
 TEST_DB = BACKEND_DIR / "test_twiggy.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB}"
+os.environ.setdefault("LLM_API_KEY", "test-key")
+os.environ.setdefault("JWT_SECRET", "test-jwt-secret")
 
 from app.database import Base, SessionLocal, engine
 from app.main import app
