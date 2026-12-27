@@ -45,6 +45,42 @@ def health():
     return {"status": "ok", "service": "twiggy-genie"}
 
 
+@router.get("/featured")
+def featured_dishes(city: str = Query(default="Bengaluru"), db: Session = Depends(get_db)):
+    """Public endpoint returning real featured dishes from the seeded dataset for the hero carousel."""
+    from .models import Dish, Restaurant
+
+    restaurants = (
+        db.query(Restaurant)
+        .filter(Restaurant.city.ilike(city), Restaurant.is_open.is_(True))
+        .order_by(Restaurant.rating.desc())
+        .limit(6)
+        .all()
+    )
+    items = []
+    for r in restaurants:
+        veg_dishes = [d for d in r.dishes if d.veg_type == "veg"]
+        pick = veg_dishes[0] if veg_dishes else (r.dishes[0] if r.dishes else None)
+        if pick:
+            items.append(
+                {
+                    "id": pick.id,
+                    "restaurant_id": r.id,
+                    "restaurant_name": r.name,
+                    "city": r.city,
+                    "cuisine": r.cuisine,
+                    "name": pick.name,
+                    "veg_type": pick.veg_type,
+                    "spice_level": pick.spice_level,
+                    "price": pick.price,
+                    "prep_minutes": pick.prep_minutes,
+                    "eta_minutes": pick.prep_minutes + 10,
+                    "rating": pick.rating,
+                }
+            )
+    return items
+
+
 @router.post("/auth/signup", response_model=AuthResponse)
 def signup(req: SignupRequest, db: Session = Depends(get_db)):
     try:

@@ -20,7 +20,7 @@ class SearchArgs(BaseModel):
     max_spice: Optional[int] = Field(default=None, ge=1, le=5)
     max_eta_minutes: Optional[int] = Field(default=None, ge=1)
     veg_only: Optional[bool] = None
-    limit: int = Field(default=5, ge=1, le=5)
+    limit: int = Field(default=5, ge=1, le=50)
 
 
 class GetMenuArgs(BaseModel):
@@ -81,7 +81,7 @@ OPENAI_TOOLS: list[dict[str, Any]] = [
                     "max_spice": {"type": "integer", "minimum": 1, "maximum": 5},
                     "max_eta_minutes": {"type": "integer"},
                     "veg_only": {"type": "boolean"},
-                    "limit": {"type": "integer", "maximum": 5},
+                    "limit": {"type": "integer"},
                 },
             },
         },
@@ -415,15 +415,38 @@ async def run_agent_turn(
         try:
             resp = await chat_completion(messages, tools=OPENAI_TOOLS)
         except LLMError as exc:
+            # Fallback: if Groq rejects tool_use_failed or is temporarily unavailable,
+            # run a deterministic safe search_restaurants fallback so the user still gets real dishes.
+            fallback_res = services.search_restaurants(
+                db=db,
+                user=user,
+                query=user_message if len(user_message) < 40 else None,
+                limit=5,
+            )
+            for r in fallback_res:
+                for d in r.matching_dishes:
+                    dish_cards.append({**d.model_dump(), "restaurant_name": r.name})
+            tool_trace.append(
+                {
+                    "tool": "search_restaurants (fallback)",
+                    "args": {"city": user.city, "limit": 5},
+                    "ok": True,
+                    "error": None,
+                }
+            )
             return {
-                "reply": f"I'm having trouble reaching Groq right now ({exc}). You can still browse and order directly using the cart.",
+                "reply": (
+                    f"Here are safe {user.diet} picks in {user.city} matching your profile "
+                    f"(fallback search used due to temporary LLM tool error: {exc}). "
+                    "Click Add on any dish card to build your cart!"
+                ),
                 "tool_trace": tool_trace,
                 "dish_cards": dish_cards[:6],
                 "allergen_blocked": allergen_blocked,
                 "cart": services.view_cart(db, user).model_dump(),
                 "preview": latest_preview,
                 "order": latest_order,
-                "model": model_used,
+                "model": model_used or "fallback",
                 "prompt_tokens": prompt_tokens,
                 "completion_tokens": completion_tokens,
                 "tokens": total_tokens,

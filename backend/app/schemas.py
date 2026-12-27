@@ -30,18 +30,38 @@ ALLERGEN_ALIASES: dict[str, str] = {
     "shrimp": "shellfish",
     "prawn": "shellfish",
     "prawns": "shellfish",
+    # Hindi / Hinglish allergen aliases
+    "moongphali": "peanut",
+    "mungfali": "peanut",
+    "moongfali": "peanut",
+    "singdana": "peanut",
+    "doodh": "dairy",
+    "milk": "dairy",
+    "paneer": "dairy",
+    "ghee": "dairy",
+    "makkhan": "dairy",
+    "gehun": "gluten",
+    "atta": "gluten",
+    "maida": "gluten",
+    "anda": "egg",
+    "ande": "egg",
+    "jhinga": "shellfish",
+    "kaju": "tree_nut",
+    "badam": "tree_nut",
+    "pista": "tree_nut",
+    "akhrot": "tree_nut",
 }
 
 
 def normalize_diet(diet: str) -> str:
     d = (diet or "veg").strip().lower().replace("-", "").replace("_", "")
-    if d in ("veg", "vegetarian"):
+    if d in ("veg", "vegetarian", "shakahari"):
         return "veg"
     if d in ("jain",):
         return "jain"
-    if d in ("eggetarian", "egg"):
+    if d in ("eggetarian", "egg", "andahari"):
         return "eggetarian"
-    if d in ("nonveg", "nonvegetarian"):
+    if d in ("nonveg", "nonvegetarian", "maansahari"):
         return "nonveg"
     raise ValueError(f"Unsupported diet: {diet}")
 
