@@ -46,6 +46,19 @@ interface ChatMessage {
 
 const PHOTOS = ["/food/paneer.jpg", "/food/thali.jpg", "/food/dosa.jpg"];
 
+function renderBold(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((p, i) =>
+    p.startsWith("**") && p.endsWith("**") ? (
+      <strong key={i} className="font-bold text-white">
+        {p.slice(2, -2)}
+      </strong>
+    ) : (
+      <span key={i}>{p}</span>
+    )
+  );
+}
+
 export default function ChatPage() {
   const router = useRouter();
   const [token, setToken] = useState<string | null>(null);
@@ -341,9 +354,9 @@ export default function ChatPage() {
     <div className="flex min-h-screen flex-col bg-[#050A07] text-[#F5F7F5]">
       <TopBar user={user} showNav />
 
-      <main className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-6 px-6 py-6 lg:grid-cols-12">
-        {/* Left 70% (8 cols): Chat */}
-        <section className="tg-card flex h-[calc(100vh-7.5rem)] flex-col lg:col-span-8">
+      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-6 py-6 lg:flex-row">
+        {/* Left 70%: Chat */}
+        <section className="tg-card flex h-[calc(100vh-7.5rem)] flex-col lg:w-[68%]">
           {error && (
             <div className="flex items-center justify-between border-b border-[#EF4444]/40 bg-[#EF4444]/10 px-4 py-2 text-xs text-[#EF4444]">
               <span>{error}</span>
@@ -437,7 +450,7 @@ export default function ChatPage() {
                   )}
 
                   <div className="whitespace-pre-wrap leading-relaxed">
-                    {m.content || (sending ? "Thinking..." : "")}
+                    {m.content ? renderBold(m.content) : sending ? "Thinking..." : ""}
                   </div>
 
                   {m.role === "assistant" && m.content && (
@@ -555,8 +568,8 @@ export default function ChatPage() {
           </form>
         </section>
 
-        {/* Right 30% (4 cols): Your cart */}
-        <aside className="tg-card flex h-[calc(100vh-7.5rem)] flex-col gap-4 p-5 lg:col-span-4">
+        {/* Right 30%: Your cart */}
+        <aside className="tg-card flex h-[calc(100vh-7.5rem)] flex-col gap-4 p-5 lg:w-[32%]">
           <div className="flex items-center justify-between border-b border-[#1B3325] pb-3">
             <h2 className="text-base font-bold text-[#F5F7F5]">Your cart</h2>
             <div className="flex items-center gap-2">

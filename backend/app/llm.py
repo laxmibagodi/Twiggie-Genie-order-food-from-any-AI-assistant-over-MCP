@@ -53,6 +53,9 @@ async def chat_completion(
                 await asyncio.sleep(min(wait_s, 30.0))
                 delay *= 2
                 continue
+            if resp.status_code == 400 and "tool_use_failed" in resp.text and attempt < max_retries:
+                await asyncio.sleep(0.5)
+                continue
             if resp.status_code >= 400:
                 raise LLMError(f"Groq API error {resp.status_code}: {resp.text[:400]}")
             return resp.json()

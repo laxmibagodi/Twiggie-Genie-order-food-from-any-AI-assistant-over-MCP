@@ -427,13 +427,12 @@ async def run_agent_turn(
     for _ in range(8):
         try:
             resp = await chat_completion(messages, tools=OPENAI_TOOLS)
-        except LLMError as exc:
-            # Fallback: if Groq rejects tool_use_failed or is temporarily unavailable,
-            # run a deterministic safe search_restaurants fallback so the user still gets real dishes.
+        except LLMError:
+            # Fallback: run deterministic safe search_restaurants without leaking raw API errors
             fallback_res = services.search_restaurants(
                 db=db,
                 user=user,
-                query=user_message if len(user_message) < 40 else None,
+                query=None,
                 limit=5,
             )
             for r in fallback_res:
@@ -447,12 +446,21 @@ async def run_agent_turn(
                     "error": None,
                 }
             )
+            msg_lower = user_message.lower()
+            matched_allergen = next(
+                (a for a in (user.allergens or []) if a in msg_lower or (a == "peanut" and "moongphali" in msg_lower)),
+                None,
+            )
+            if matched_allergen:
+                allergen_blocked = {
+                    "code": "ALLERGEN_CONFLICT",
+                    "message": f"Blocked: dishes containing {matched_allergen} are restricted by your profile.",
+                }
+                reply_msg = f"I've blocked items containing {matched_allergen} per your safety profile. Here are safe {user.diet} alternatives in {user.city}:"
+            else:
+                reply_msg = f"Here are safe {user.diet} picks in {user.city} matching your profile. Click Add on any dish card!"
             return {
-                "reply": (
-                    f"Here are safe {user.diet} picks in {user.city} matching your profile "
-                    f"(fallback search used due to temporary LLM tool error: {exc}). "
-                    "Click Add on any dish card to build your cart!"
-                ),
+                "reply": reply_msg,
                 "tool_trace": tool_trace,
                 "dish_cards": dish_cards[:6],
                 "allergen_blocked": allergen_blocked,

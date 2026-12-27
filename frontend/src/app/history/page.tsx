@@ -64,9 +64,9 @@ export default function HistoryPage() {
     <div className="flex min-h-screen flex-col bg-[#050A07] text-[#F5F7F5]">
       <TopBar user={user} showNav />
 
-      <main className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 gap-6 px-6 py-8 lg:grid-cols-12">
-        {/* Left 65% (8 cols): Past orders */}
-        <section className="space-y-4 lg:col-span-8">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-6 py-8 lg:flex-row lg:items-start">
+        {/* Left 65%: Past orders */}
+        <section className="space-y-4 lg:w-[65%]">
           <div className="flex items-center justify-between">
             <h1 className="flex items-center gap-2 text-xl font-bold">
               <History className="h-5 w-5 text-[#22C55E]" /> Order History
@@ -117,8 +117,8 @@ export default function HistoryPage() {
           )}
         </section>
 
-        {/* Right 35% (4 cols): Connect MCP */}
-        <section className="lg:col-span-4">
+        {/* Right 35%: Connect MCP */}
+        <section className="lg:w-[35%]">
           <div className="tg-card flex flex-col gap-3 p-5">
             <div className="flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-base font-bold">
